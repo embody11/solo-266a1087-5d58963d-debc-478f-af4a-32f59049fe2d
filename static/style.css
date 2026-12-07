@@ -191,3 +191,145 @@ button.ghost { background: transparent; color: var(--muted); }
   .config-grid, .id-groups { grid-template-columns: 1fr; }
   .topbar { flex-direction: column; align-items: flex-start; }
 }
+
+/* -- post-close reclamation panel ---------------------------------------- */
+.reclaim-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+}
+.reclaim-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.reclaim-grid input {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 9px 10px;
+  font-size: 14px;
+  font-family: inherit;
+}
+.reclaim-grid input:focus { outline: none; border-color: var(--blue); }
+.reclaim-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.reclaim-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+.stat {
+  background: #0d1218;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.stat span { font-size: 11px; color: var(--muted); }
+.stat b { font-size: 15px; color: var(--text); word-break: break-all; }
+
+#reclaim-plan { margin-top: 12px; display: grid; gap: 8px; }
+.plan-row {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.plan-head b { color: var(--text); }
+.plan-head .del-n { color: #ff9d97; }
+.plan-row details { margin-top: 6px; }
+.plan-row summary { cursor: pointer; color: var(--blue); font-size: 12px; }
+.plan-id-list { max-height: 120px; margin-top: 6px; font-size: 11px; }
+
+.ledger-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 16px 0 8px;
+  flex-wrap: wrap;
+}
+.ledger-head h3 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+
+.ledger-box {
+  background: #0d1218;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 11px;
+  max-height: 260px;
+  overflow-y: auto;
+  color: var(--muted);
+}
+.ledger-box.empty { font-style: italic; }
+.ledger-group + .ledger-group { margin-top: 12px; }
+.ledger-group h4 { margin: 0 0 6px; font-size: 12px; color: var(--text); font-weight: 600; }
+.ledger-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ledger-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+.ledger-chip.kept { border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.1); }
+.ledger-chip.deleted {
+  border-color: rgba(248,81,73,.45);
+  background: rgba(248,81,73,.1);
+  color: #ffb3ad;
+  text-decoration: line-through;
+}
+.chip-tag {
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: inherit;
+  text-decoration: none;
+}
+.ledger-chip.kept .chip-tag { background: rgba(63,185,80,.25); color: #7ee787; }
+.ledger-chip.deleted .chip-tag { background: rgba(248,81,73,.25); color: #ff9d97; }
+
+.details-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 320px;
+}
+.details-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 560px; }
+.details-table th, .details-table td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.details-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 600;
+  z-index: 1;
+}
+.details-table tbody tr:hover { background: rgba(56,139,253,.07); }
+.details-table td.muted, .details-table td:first-child { color: var(--text); }
+
+@media (max-width: 900px) {
+  .reclaim-grid { grid-template-columns: 1fr 1fr; }
+  .reclaim-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .reclaim-actions button { flex: 1; }
+  .reclaim-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .reclaim-grid { grid-template-columns: 1fr; }
+  .reclaim-stats { grid-template-columns: 1fr; }
+}

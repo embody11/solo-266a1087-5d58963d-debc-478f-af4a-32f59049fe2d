@@ -8,15 +8,17 @@ import threading
 from flask import Flask, jsonify, render_template, request
 
 import drill
+import reclaim
 
 app = Flask(__name__)
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 DB_PATH = os.path.join(DATA_DIR, "readings.db")
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _drill = None
 _generation = 0
+_reclaim = None
 
 
 def _db_path_for(generation: int) -> str:
@@ -37,6 +39,11 @@ def get_drill() -> drill.Drill:
     with _lock:
         if _drill is None:
             os.makedirs(DATA_DIR, exist_ok=True)
+            # Clean up reclaim temp files orphaned by an earlier process.
+            try:
+                reclaim.sweep_stale_temp_files(DATA_DIR)
+            except Exception:
+                pass
             path = _db_path_for(_generation)
             for suffix in ("", "-wal", "-shm"):
                 stale = path + suffix
@@ -72,6 +79,21 @@ def reset_drill() -> drill.Drill:
         except Exception:
             pass
     return get_drill()
+
+
+def get_reclaim() -> "reclaim.ReclaimManager":
+    """Singleton post-close library reclamation manager."""
+    global _reclaim
+    if _reclaim is None:
+        with _lock:
+            if _reclaim is None:
+                # The provider is invoked by request/worker threads later and
+                # always resolves the current generation's database path.
+                _reclaim = reclaim.ReclaimManager(
+                    path_provider=lambda: get_drill().worker.db_path,
+                    collectors=COLLECTORS,
+                )
+    return _reclaim
 
 
 @app.route("/")
@@ -188,7 +210,15 @@ def api_cancel(name: str):
 
 @app.post("/api/reset")
 def api_reset():
-    return jsonify(reset_drill().snapshot())
+    manager = get_reclaim()
+    if manager.is_running():
+        return jsonify({
+            "error": "本轮库整理正在进行，请等待整理结束（成功或失败）后再重置演练",
+            "code": "reclaim_running",
+        }), 409
+    snap = reset_drill().snapshot()
+    manager.reset()
+    return jsonify(snap)
 
 
 @app.get("/api/readings")
@@ -198,6 +228,116 @@ def api_readings():
         "committed": d.committed_rows(),
         "snapshot": d.snapshot(),
     })
+
+
+# -- post-close SQLite library reclamation ---------------------------------
+
+def _parse_keep(payload: dict) -> dict:
+    """Accept several natural key shapes.
+
+    Supported: top-level ``keep_a/keep_b``; a ``keep`` block keyed by full
+    collector name (``collector_a``) or short path letter (``a``/``b``).
+    A missing/None/empty value means "keep every current row of that path".
+    """
+    keep_block = payload.get("keep") if isinstance(payload.get("keep"), dict) else {}
+    keep = {}
+    for name in COLLECTORS:
+        short = name.rsplit("_", 1)[-1]          # "a" / "b"
+        raw = None
+        if f"keep_{short}" in payload:
+            raw = payload.get(f"keep_{short}")
+        elif name in keep_block:
+            raw = keep_block[name]
+        elif short in keep_block:
+            raw = keep_block[short]
+        if raw is None or raw == "":
+            keep[name] = None
+            continue
+        try:
+            n = int(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{LABELS[name]} 的保留笔数必须是整数")
+        if n < 0:
+            raise ValueError(f"{LABELS[name]} 的保留笔数不能为负数")
+        keep[name] = n
+    return keep
+
+
+def _parse_temp_limit(payload: dict):
+    if payload.get("temp_limit_bytes") is not None:
+        try:
+            limit = int(payload["temp_limit_bytes"])
+        except (TypeError, ValueError):
+            raise ValueError("临时空间上限（字节）必须是整数")
+        if limit < 0:
+            raise ValueError("临时空间上限不能为负数")
+        return limit
+    if payload.get("temp_limit_mb") is not None:
+        try:
+            mb = float(payload["temp_limit_mb"])
+        except (TypeError, ValueError):
+            raise ValueError("临时空间上限（MB）必须是数字")
+        if mb < 0:
+            raise ValueError("临时空间上限不能为负数")
+        return int(round(mb * 1024 * 1024))
+    if payload.get("temp_limit") is not None:
+        # Generic alias, interpreted as bytes.
+        try:
+            limit = int(payload["temp_limit"])
+        except (TypeError, ValueError):
+            raise ValueError("临时空间上限必须是整数（字节）")
+        if limit < 0:
+            raise ValueError("临时空间上限不能为负数")
+        return limit
+    return None
+
+
+@app.get("/api/reclaim/status")
+def api_reclaim_status():
+    manager = get_reclaim()
+    body = manager.status()
+    try:
+        drill_state = get_drill().state
+    except Exception:  # pragma: no cover - defensive
+        drill_state = None
+    body["drill_state"] = drill_state
+    body["enabled"] = drill_state == drill.CLOSED
+    return jsonify(body)
+
+
+@app.post("/api/reclaim/preview")
+def api_reclaim_preview():
+    payload = request.get_json(silent=True) or {}
+    try:
+        keep = _parse_keep(payload)
+        plan = get_reclaim().preview(keep)
+    except reclaim.ReclaimValidationError as exc:
+        return jsonify({"error": str(exc), "code": exc.code}), 400
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(plan)
+
+
+@app.post("/api/reclaim/run")
+def api_reclaim_run():
+    d = get_drill()
+    if d.state != drill.CLOSED:
+        return jsonify({
+            "error": "只有值班员正常关库（状态为“已关库”）后，才能整理本轮 SQLite 库",
+            "code": "not_closed",
+        }), 409
+    payload = request.get_json(silent=True) or {}
+    try:
+        keep = _parse_keep(payload)
+        limit = _parse_temp_limit(payload)
+        get_reclaim().start(keep, limit)
+    except reclaim.ReclaimBusy as exc:
+        return jsonify({"error": str(exc), "code": exc.code}), 409
+    except reclaim.ReclaimValidationError as exc:
+        return jsonify({"error": str(exc), "code": exc.code}), 400
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(get_reclaim().status())
 
 
 @app.get("/api/health")

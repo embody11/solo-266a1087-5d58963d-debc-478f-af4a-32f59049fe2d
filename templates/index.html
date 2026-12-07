@@ -108,6 +108,72 @@
       {% endfor %}
     </section>
 
+    <section class="panel" id="reclaim-panel">
+      <div class="panel-head">
+        <h2>本轮 SQLite 库整理 · 关库后腾盘</h2>
+        <span id="reclaim-badge" class="badge idle">未关库</span>
+      </div>
+      <p class="hint">
+        正常关库后可在本页整理本轮数据库：两路各填<b>要保留的笔数</b>，系统按
+        <b>实际提交顺序</b>留下各路最后几笔、删掉其余读数，并重建紧凑库文件回收空页。
+        已删读数的编号仍记在本轮已落库台账中。可设置<b>临时空间上限</b>：整理临时文件
+        按文件长度合计，随时守住上限；空间不足或写盘失败会清掉本次临时文件，原库明细
+        仍可查、整理可重试。整理期间也能查明细，每次查询都看到完整的整理前或整理后结果。
+      </p>
+      <div class="reclaim-grid">
+        <label>采集路 A 保留笔数
+          <input id="keep-collector_a" type="number" min="0" step="1" placeholder="留空 = 全部保留" disabled>
+        </label>
+        <label>采集路 B 保留笔数
+          <input id="keep-collector_b" type="number" min="0" step="1" placeholder="留空 = 全部保留" disabled>
+        </label>
+        <label>临时空间上限（MB）
+          <input id="temp-limit-mb" type="number" min="0" step="0.1" value="64" disabled>
+        </label>
+        <div class="reclaim-actions">
+          <button id="btn-reclaim-preview" class="secondary" disabled>预览保留 / 删除</button>
+          <button id="btn-reclaim-run" class="primary" disabled>开始整理并回收空页</button>
+        </div>
+      </div>
+      <div class="reclaim-stats">
+        <div class="stat"><span>整理前库文件</span><b id="db-before-bytes" class="mono">--</b></div>
+        <div class="stat"><span>整理后库文件</span><b id="db-after-bytes" class="mono">--</b></div>
+        <div class="stat"><span>实际回收</span><b id="db-freed-bytes" class="mono">--</b></div>
+        <div class="stat"><span>临时文件合计</span><b id="temp-bytes" class="mono">0 B</b></div>
+        <div class="stat"><span>临时上限</span><b id="temp-limit-text" class="mono">64.0 MB</b></div>
+      </div>
+      <div id="reclaim-banner" class="banner hidden"></div>
+      <div id="reclaim-plan"></div>
+      <div class="ledger-head">
+        <h3>本轮已落库清单（整理台账 · 含已删编号）</h3>
+        <span id="ledger-summary" class="mono muted"></span>
+      </div>
+      <div id="reclaim-ledger" class="ledger-box mono empty">
+        完成一次整理后，这里按提交顺序列出本轮全部读数编号，并标注「保留」或「已删」。
+      </div>
+    </section>
+
+    <section class="panel" id="details-panel">
+      <div class="panel-head">
+        <h2>库内读数明细查询</h2>
+        <div class="actions">
+          <span id="details-meta" class="mono muted">尚未查询</span>
+          <button id="btn-refresh-details" class="secondary">查询明细</button>
+        </div>
+      </div>
+      <p class="hint">直接读取当前 SQLite 库：整理进行中也可查询，每次返回的都是完整的整理前（全部读数）或整理后（保留读数）结果。</p>
+      <div class="details-table-wrap">
+        <table class="details-table">
+          <thead>
+            <tr><th>读数编号</th><th>采集路</th><th>数值</th><th>实际提交时刻</th></tr>
+          </thead>
+          <tbody id="readings-tbody">
+            <tr><td colspan="4" class="muted">点击「查询明细」加载</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="panel-head">
         <h2>运行日志</h2>
